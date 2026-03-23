@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — Consumo de Energia</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg:#0d1117; --surface:#161b22; --surface2:#1c2330; --border:#30363d;
+    --accent:#f0a500; --accent2:#e05c00; --blue:#58a6ff; --green:#3fb950;
+    --red:#f85149; --purple:#bc8cff; --text:#e6edf3; --muted:#8b949e;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(240,165,0,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(240,165,0,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+
+  /* HEADER */
+  header{position:relative;z-index:10;background:var(--surface);border-bottom:1px solid var(--border);padding:0 32px;display:flex;align-items:center;justify-content:space-between;height:64px;}
+  .logo{display:flex;align-items:center;gap:12px;}
+  .logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;}
+  .logo-text{font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;letter-spacing:2px;}
+  .logo-text span{color:var(--accent);}
+  .header-right{display:flex;align-items:center;gap:16px;}
+  .live-badge{display:flex;align-items:center;gap:6px;background:rgba(63,185,80,0.1);border:1px solid rgba(63,185,80,0.3);padding:4px 12px;border-radius:20px;font-size:11px;color:var(--green);font-weight:600;letter-spacing:1px;text-transform:uppercase;}
+  .live-dot{width:6px;height:6px;background:var(--green);border-radius:50%;animation:pulse 2s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.5;transform:scale(0.8);}}
+  .import-btn{display:flex;align-items:center;gap:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;font-weight:700;font-size:12px;letter-spacing:1px;text-transform:uppercase;padding:8px 18px;border-radius:8px;cursor:pointer;border:none;font-family:'Rajdhani',sans-serif;transition:opacity 0.2s,transform 0.2s;}
+  .import-btn:hover{opacity:0.85;transform:translateY(-1px);}
+  .clock{font-size:12px;color:var(--muted);}
+
+  /* UPLOAD OVERLAY */
+  #uploadOverlay{position:fixed;inset:0;z-index:100;background:rgba(13,17,23,0.97);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;}
+  .upload-box{border:2px dashed var(--accent);border-radius:20px;padding:60px 80px;text-align:center;cursor:pointer;transition:background 0.2s;}
+  .upload-box:hover{background:rgba(240,165,0,0.05);}
+  .upload-icon{font-size:56px;margin-bottom:16px;}
+  .upload-title{font-family:'Rajdhani',sans-serif;font-size:28px;font-weight:700;color:var(--accent);margin-bottom:8px;}
+  .upload-sub{color:var(--muted);font-size:14px;}
+  .upload-hint{font-size:12px;color:var(--muted);border:1px solid var(--border);padding:8px 16px;border-radius:8px;}
+
+  /* MAIN */
+  main{position:relative;z-index:1;padding:28px 32px;max-width:1600px;margin:0 auto;}
+  .section-title{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:16px;}
+
+  /* KPI */
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px;}
+  .kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 24px;position:relative;overflow:hidden;transition:transform 0.2s,box-shadow 0.2s;animation:fadeUp 0.5s ease both;}
+  .kpi-card:hover{transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,0.3);}
+  .kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+  .kpi-card.orange::before{background:linear-gradient(90deg,var(--accent),var(--accent2));}
+  .kpi-card.blue::before{background:linear-gradient(90deg,var(--blue),#1f6feb);}
+  .kpi-card.green::before{background:linear-gradient(90deg,var(--green),#238636);}
+  .kpi-card.red::before{background:linear-gradient(90deg,var(--red),#da3633);}
+  .kpi-card.orange{box-shadow:0 0 40px rgba(240,165,0,0.08);}
+  .kpi-card.blue{box-shadow:0 0 40px rgba(88,166,255,0.08);}
+  .kpi-card.green{box-shadow:0 0 40px rgba(63,185,80,0.08);}
+  .kpi-card.red{box-shadow:0 0 40px rgba(248,81,73,0.08);}
+  .kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px;font-weight:500;}
+  .kpi-value{font-family:'Rajdhani',sans-serif;font-size:36px;font-weight:700;line-height:1;margin-bottom:6px;}
+  .kpi-card.orange .kpi-value{color:var(--accent);}
+  .kpi-card.blue .kpi-value{color:var(--blue);}
+  .kpi-card.green .kpi-value{color:var(--green);}
+  .kpi-card.red .kpi-value{color:var(--red);}
+  .kpi-sub{font-size:12px;color:var(--muted);}
+  .kpi-icon{position:absolute;right:20px;top:20px;font-size:28px;opacity:0.15;}
+  .kpi-card:nth-child(1){animation-delay:0.05s}
+  .kpi-card:nth-child(2){animation-delay:0.10s}
+  .kpi-card:nth-child(3){animation-delay:0.15s}
+  .kpi-card:nth-child(4){animation-delay:0.20s}
+
+  /* CHARTS */
+  .charts-grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:24px;}
+  .chart-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;animation:fadeUp 0.5s 0.25s ease both;}
+  .chart-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;}
+  .chart-title{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:600;}
+  .chart-badge{font-size:11px;padding:3px 10px;border-radius:20px;font-weight:600;letter-spacing:0.5px;}
+  .chart-badge.orange{background:rgba(240,165,0,0.15);color:var(--accent);border:1px solid rgba(240,165,0,0.25);}
+  .chart-badge.blue{background:rgba(88,166,255,0.15);color:var(--blue);border:1px solid rgba(88,166,255,0.25);}
+  .chart-canvas-wrap{position:relative;height:240px;}
+
+  /* BOTTOM */
+  .bottom-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
+  .table-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  thead th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--border);font-weight:600;}
+  tbody tr{border-bottom:1px solid rgba(48,54,61,0.5);transition:background 0.15s;}
+  tbody tr:hover{background:rgba(255,255,255,0.03);}
+  tbody td{padding:9px 12px;}
+  tbody td.mono{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600;}
+  .month-tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;background:rgba(240,165,0,0.15);color:var(--accent);}
+  .peak-tag{background:rgba(248,81,73,0.15);color:var(--red);}
+  .low-tag{background:rgba(63,185,80,0.15);color:var(--green);}
+  .bar-cell{display:flex;align-items:center;gap:8px;}
+  .inline-bar{flex:1;height:4px;background:var(--surface2);border-radius:2px;overflow:hidden;}
+  .inline-bar-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));}
+  .mini-stats{display:flex;flex-direction:column;gap:12px;}
+  .mini-stat-row{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);}
+  .mini-stat-label{font-size:12px;color:var(--muted);font-weight:500;}
+  .mini-stat-val{font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;}
+
+  footer{position:relative;z-index:1;text-align:center;padding:20px;color:var(--muted);font-size:11px;letter-spacing:1px;border-top:1px solid var(--border);margin-top:8px;}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+</style>
+</head>
+<body>
+
+<!-- OVERLAY DE UPLOAD -->
+<div id="uploadOverlay">
+  <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+    <div class="upload-icon">📊</div>
+    <div class="upload-title">Importar Planilha Excel</div>
+    <div class="upload-sub">Clique aqui ou arraste o arquivo <strong>.xlsx</strong></div>
+  </div>
+  <div class="upload-hint">⚡ O dashboard atualiza automaticamente ao carregar o arquivo</div>
+  <div class="upload-hint" style="color:var(--accent);border-color:rgba(240,165,0,0.3)">
+    📋 Colunas esperadas: <strong>Mês &nbsp;·&nbsp; Consumo (kWh) &nbsp;·&nbsp; Tarifa (R$) &nbsp;·&nbsp; Custo (R$)</strong>
+  </div>
+  <input type="file" id="fileInput" accept=".xlsx,.xls">
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <div class="logo-text">ENERGY<span>DASH</span></div>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div>Atualizado</div>
+    <button class="import-btn" onclick="document.getElementById('fileInput2').click()">📂 Trocar Arquivo</button>
+    <input type="file" id="fileInput2" accept=".xlsx,.xls" style="display:none">
+    <div class="clock" id="nowTime"></div>
+  </div>
+</header>
+
+<main>
+  <div class="section-title">Resumo Anual</div>
+  <div class="kpi-grid">
+    <div class="kpi-card orange"><div class="kpi-icon">⚡</div><div class="kpi-label">Consumo Total</div><div class="kpi-value" id="kpiTotal">—</div><div class="kpi-sub">kWh no ano</div></div>
+    <div class="kpi-card blue"><div class="kpi-icon">💰</div><div class="kpi-label">Custo Total</div><div class="kpi-value" id="kpiCusto">—</div><div class="kpi-sub">R$ no ano</div></div>
+    <div class="kpi-card green"><div class="kpi-icon">📉</div><div class="kpi-label">Menor Mês</div><div class="kpi-value" id="kpiMin">—</div><div class="kpi-sub" id="kpiMinLabel">—</div></div>
+    <div class="kpi-card red"><div class="kpi-icon">📈</div><div class="kpi-label">Maior Mês</div><div class="kpi-value" id="kpiMax">—</div><div class="kpi-sub" id="kpiMaxLabel">—</div></div>
+  </div>
+
+  <div class="section-title">Análise Mensal</div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-header"><div class="chart-title">Consumo Mensal (kWh)</div><div class="chart-badge orange">Variação Anual</div></div>
+      <div class="chart-canvas-wrap"><canvas id="barChart"></canvas></div>
+    </div>
+    <div class="chart-card" style="animation-delay:0.3s">
+      <div class="chart-header"><div class="chart-title">Custo vs Tarifa</div><div class="chart-badge blue">R$/kWh</div></div>
+      <div class="chart-canvas-wrap"><canvas id="lineChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-title">Detalhamento</div>
+  <div class="bottom-grid">
+    <div class="chart-card" style="grid-column:span 2;animation-delay:0.35s">
+      <div class="chart-header"><div class="chart-title">Histórico Mensal</div><div class="chart-badge orange" id="totalMesesBadge">— meses</div></div>
+      <div class="table-wrap"><table><thead><tr><th>Mês</th><th>Consumo (kWh)</th><th>Tarifa (R$/kWh)</th><th>Custo (R$)</th><th>Participação</th></tr></thead><tbody id="tableBody"></tbody></table></div>
+    </div>
+    <div class="chart-card" style="animation-delay:0.4s">
+      <div class="chart-header"><div class="chart-title">Indicadores</div></div>
+      <div class="mini-stats" id="miniStats"></div>
+    </div>
+  </div>
+</main>
+
+<footer>⚡ ENERGYDASH &nbsp;|&nbsp; <span id="footerFile">Nenhum arquivo carregado</span></footer>
+
+<script>
+// CLOCK
+function tick(){const n=new Date();document.getElementById('nowTime').textContent=n.toLocaleDateString('pt-BR')+' '+n.toLocaleTimeString('pt-BR');}
+tick();setInterval(tick,1000);
+
+// DRAG & DROP no overlay
+const overlay=document.getElementById('uploadOverlay');
+overlay.addEventListener('dragover',e=>{e.preventDefault();overlay.style.background='rgba(240,165,0,0.05)';});
+overlay.addEventListener('dragleave',()=>{overlay.style.background='';});
+overlay.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)processFile(f);});
+
+// FILE INPUTS
+document.getElementById('fileInput').addEventListener('change',e=>{if(e.target.files[0])processFile(e.target.files[0]);});
+document.getElementById('fileInput2').addEventListener('change',e=>{if(e.target.files[0])processFile(e.target.files[0]);});
+
+Chart.defaults.color='#8b949e';
+Chart.defaults.font.family='Inter, sans-serif';
+Chart.defaults.font.size=11;
+let barInst=null,lineInst=null;
+
+function processFile(file){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const wb=XLSX.read(e.target.result,{type:'array'});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const raw=XLSX.utils.sheet_to_json(ws);
+    if(!raw.length){alert('Planilha vazia ou formato não reconhecido.');return;}
+    const keys=Object.keys(raw[0]);
+    const findKey=(hint)=>keys.find(k=>k.toLowerCase().replace(/[^a-z]/g,'').includes(hint));
+    const kMes     = findKey('m') || keys[0];
+    const kConsumo = findKey('consumo') || findKey('kwh') || keys[1];
+    const kTarifa  = findKey('tarifa') || keys[2];
+    const kCusto   = findKey('custo') || keys[3];
+    const data=raw.map(r=>({
+      mes:String(r[kMes]||''),
+      consumo:parseFloat(r[kConsumo])||0,
+      tarifa:parseFloat(r[kTarifa])||0,
+      custo:parseFloat(r[kCusto])||0,
+    })).filter(d=>d.mes&&d.consumo>0);
+    if(!data.length){alert('Não encontrei dados válidos.\nVerifique se as colunas são: Mês, Consumo (kWh), Tarifa (R$), Custo (R$).');return;}
+    document.getElementById('footerFile').textContent=file.name;
+    overlay.style.display='none';
+    render(data);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function fmt(n,dec=2){return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:dec,maximumFractionDigits:dec});}
+
+function render(data){
+  const consumos=data.map(d=>d.consumo);
+  const custos=data.map(d=>d.custo);
+  const tarifas=data.map(d=>d.tarifa);
+  const meses=data.map(d=>d.mes);
+  const total=consumos.reduce((a,b)=>a+b,0);
+  const totalC=custos.reduce((a,b)=>a+b,0);
+  const minI=consumos.indexOf(Math.min(...consumos));
+  const maxI=consumos.indexOf(Math.max(...consumos));
+  const n=data.length;
+
+  // KPIs
+  document.getElementById('kpiTotal').textContent=total.toLocaleString('pt-BR');
+  document.getElementById('kpiCusto').textContent='R$ '+fmt(totalC);
+  document.getElementById('kpiMin').textContent=data[minI].consumo+' kWh';
+  document.getElementById('kpiMinLabel').innerHTML='em <strong style="color:var(--green)">'+data[minI].mes+'</strong>';
+  document.getElementById('kpiMax').textContent=data[maxI].consumo+' kWh';
+  document.getElementById('kpiMaxLabel').innerHTML='em <strong style="color:var(--red)">'+data[maxI].mes+'</strong>';
+  document.getElementById('totalMesesBadge').textContent=n+' meses';
+
+  // BAR
+  if(barInst)barInst.destroy();
+  const bCtx=document.getElementById('barChart').getContext('2d');
+  barInst=new Chart(bCtx,{
+    type:'bar',
+    data:{labels:meses,datasets:[{label:'kWh',data:consumos,
+      backgroundColor:consumos.map((_,i)=>i===maxI?'rgba(248,81,73,0.85)':i===minI?'rgba(63,185,80,0.85)':'rgba(240,165,0,0.75)'),
+      borderRadius:6,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#1c2330',borderColor:'#30363d',borderWidth:1,
+        callbacks:{label:c=>` ${c.parsed.y} kWh  ·  R$ ${fmt(data[c.dataIndex].custo)}`}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#8b949e'}},
+              y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#8b949e',callback:v=>v+' kWh'}}}}
+  });
+
+  // LINE
+  if(lineInst)lineInst.destroy();
+  const lCtx=document.getElementById('lineChart').getContext('2d');
+  const gO=lCtx.createLinearGradient(0,0,0,240);gO.addColorStop(0,'rgba(240,165,0,0.3)');gO.addColorStop(1,'rgba(240,165,0,0)');
+  const gB=lCtx.createLinearGradient(0,0,0,240);gB.addColorStop(0,'rgba(88,166,255,0.3)');gB.addColorStop(1,'rgba(88,166,255,0)');
+  lineInst=new Chart(lCtx,{
+    type:'line',
+    data:{labels:meses,datasets:[
+      {label:'Custo (R$)',data:custos,borderColor:'#f0a500',backgroundColor:gO,fill:true,tension:0.4,pointRadius:3,pointBackgroundColor:'#f0a500',yAxisID:'y'},
+      {label:'Tarifa (R$/kWh)',data:tarifas,borderColor:'#58a6ff',backgroundColor:gB,fill:true,tension:0.4,pointRadius:3,pointBackgroundColor:'#58a6ff',yAxisID:'y1'}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,labels:{boxWidth:10,padding:12,color:'#8b949e'}},tooltip:{backgroundColor:'#1c2330',borderColor:'#30363d',borderWidth:1}},
+      scales:{x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#8b949e'}},
+              y:{position:'left',grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#f0a500',callback:v=>'R$'+v}},
+              y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:'#58a6ff',callback:v=>v.toFixed(2)}}}}
+  });
+
+  // TABLE
+  const tbody=document.getElementById('tableBody');
+  tbody.innerHTML='';
+  data.forEach((row,i)=>{
+    const pct=((row.consumo/total)*100).toFixed(1);
+    const isMax=i===maxI,isMin=i===minI;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td><span class="month-tag ${isMax?'peak-tag':isMin?'low-tag':''}">${row.mes}</span></td>
+      <td class="mono">${row.consumo}</td>
+      <td class="mono">R$ ${fmt(row.tarifa)}</td>
+      <td class="mono" style="color:${isMax?'var(--red)':isMin?'var(--green)':'var(--text)'}">R$ ${fmt(row.custo)}</td>
+      <td><div class="bar-cell"><div class="inline-bar"><div class="inline-bar-fill" style="width:${pct}%"></div></div><span style="font-size:11px;color:var(--muted);min-width:34px">${pct}%</span></div></td>`;
+    tbody.appendChild(tr);
+  });
+
+  // MINI STATS
+  const mini=document.getElementById('miniStats');
+  mini.innerHTML='';
+  const avgT=(tarifas.reduce((a,b)=>a+b,0)/n).toFixed(2);
+  [
+    {label:'Média Mensal Consumo', val:(total/n).toFixed(0)+' kWh', color:'var(--accent)'},
+    {label:'Média Mensal Custo',   val:'R$ '+fmt(totalC/n),         color:'var(--blue)'},
+    {label:'Tarifa Média',         val:'R$ '+avgT,                   color:'var(--purple)'},
+    {label:'Mês mais caro',        val:data[maxI].mes+' — R$ '+fmt(data[maxI].custo), color:'var(--red)'},
+    {label:'Mês mais barato',      val:data[minI].mes+' — R$ '+fmt(data[minI].custo), color:'var(--green)'},
+    {label:'Amplitude de Consumo', val:(data[maxI].consumo-data[minI].consumo)+' kWh', color:'var(--muted)'},
+  ].forEach(s=>{
+    const div=document.createElement('div');
+    div.className='mini-stat-row';
+    div.innerHTML=`<div class="mini-stat-label">${s.label}</div><div class="mini-stat-val" style="color:${s.color}">${s.val}</div>`;
+    mini.appendChild(div);
+  });
+}
+</script>
+</body>
+</html>
